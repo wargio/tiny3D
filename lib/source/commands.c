@@ -203,8 +203,11 @@ void rsxtiny_SetVertexProgramConstant4fBlock(tiny_gcmContextData *context, int c
 void rsxtiny_InstallFragmentProgram(tiny_gcmContextData *context, rsxtiny_FragmentProgram *prog, uint32_t *addr) {
 	// We don't actually need context, but if we leave it out people will forget.
 	int i;
+	/* addr is RSX local memory (cache-inhibited for the PPU): keep it to
+	   plain aligned 4-byte stores, no merged or vector stores. */
+	volatile uint32_t *dst = addr;
 	for( i = 0; i < prog->size; ++i ) {
-		addr[i] = (((prog->data[i] >> 16 ) & 0xffff) << 0) |
+		dst[i] = (((prog->data[i] >> 16 ) & 0xffff) << 0) |
 			    (((prog->data[i] >> 0 ) & 0xffff) << 16);
 	}
     rsxtiny_AddressToOffset(addr, &prog->offset);
