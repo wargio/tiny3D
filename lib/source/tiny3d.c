@@ -80,6 +80,7 @@ static u8 *rsx_vertex = NULL;           // vertex memory
 static int size_rsx_vertex = 1024*1024; // size of vertex memory
 
 static int pos_rsx_vertex = 0;          // offset to vertex memory
+static int base_rsx_vertex = 0;         // start of this frame's half of vertex memory
 
 static int polygon = -1;
 
@@ -296,6 +297,7 @@ void tiny3d_Exit(void)
     size_rsx_vertex = 1024*1024; // size of vertex memory
 
     pos_rsx_vertex = 0;          // offset to vertex memory
+    base_rsx_vertex = 0;
 
     polygon = -1;
 
@@ -461,9 +463,13 @@ int tiny3d_Init(u32 vertex_buff_size)
 
     current_shader = -1;
 
-    rsx_vertex = rsxtiny_MemAlign(64, vertex_buff_size);
+    /* Two halves of vertex_buff_size, one per frame: the RSX may still be
+       drawing the frame just queued while the next one is written, so a frame
+       never writes over the vertices of the one before it (that showed as
+       textures drawn at the wrong place for a frame, when a scene changed) */
+    rsx_vertex = rsxtiny_MemAlign(64, vertex_buff_size * 2);
 
-    pos_rsx_vertex = 0;
+    pos_rsx_vertex = base_rsx_vertex = 0;
 
     polygon = -1;
     off_head_vertex = off_start_vertex = 0;
@@ -660,7 +666,7 @@ static void put_vertex()
        4-byte store per value. */
     volatile float *f_address_v = NULL;
     volatile u32 *u_address_v = NULL;
-    if(pos_rsx_vertex > (size_rsx_vertex - 1024)) {tiny_3d_alarm = 1;flag_vertex =(flag_vertex & ~VERTEX_SETPOS) | VERTEX_LOCK; return;}
+    if(pos_rsx_vertex > (base_rsx_vertex + size_rsx_vertex - 1024)) {tiny_3d_alarm = 1;flag_vertex =(flag_vertex & ~VERTEX_SETPOS) | VERTEX_LOCK; return;}
 
     if(flag_vertex & VERTEX_SETPOS) {
 
@@ -1123,10 +1129,13 @@ void tiny3d_Flip()
 
     set_shader_context(-1);
 
-    pos_rsx_vertex = 0;
+    // the next frame writes to the other half (the RSX may still read this one)
+    base_rsx_vertex = base_rsx_vertex ? 0 : size_rsx_vertex;
+    pos_rsx_vertex = base_rsx_vertex;
     current_shader = -1;
     polygon = -1;
-    off_head_vertex = off_start_vertex = 0;
+    off_head_vertex = 0;
+    off_start_vertex = base_rsx_vertex;
     flag_vertex = VERTEX_LOCK;
 
 }
